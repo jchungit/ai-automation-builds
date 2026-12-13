@@ -10,8 +10,11 @@ A collection of the AI-assisted tools and automations I've been building — som
 
 | Project | What it does | Stack | Status |
 |---|---|---|---|
-| 🗺️ **Home Lab Mission Control** | Live network map of every device in the house — status, activity, storage, remote access, threat view | Web app in Docker, UniFi API, Jellyfin API, Tailscale, Git + launchd sync | ✅ Running |
+| 🗺️ **Home Lab Mission Control** | Live network map of every device in the house — status, activity, storage, remote access, cameras, one-click updates, 3D live-data globe | Web app in Docker, UniFi API, UniFi Protect, go2rtc, Jellyfin API, Tailscale, Git + launchd sync | ✅ Running |
 | 🌩️ **Threat Forecast** | Turns real firewall/IPS attack data into a TV-weather-style threat briefing | Web app in Docker, UniFi data | ✅ Running |
+| 🏝️ **NotchIsland** | A "Dynamic Island" for the MacBook notch — music, notifications, timer, calendar, file shelf | Swift, SwiftUI, AppKit, IOKit, CoreAudio, EventKit (no dependencies) | ✅ Built |
+| 📹 **Camera Hub** | Always-ready live view of the home cameras on a tablet, plus a snapshot widget | go2rtc (WebRTC), Nginx, web app (Home Screen install), Scriptable | 🚧 Testing |
+| 💬 **Kai HQ Agent** | Telegram chat front end to a Claude Code agent on the home server, with sandboxed file access | Telegram Bot API, Claude Code | ✅ Running |
 | 💻 **macOS Menu-Bar Mods** | "Lid FX" lid-close screen animation + "KAI Wall" multi-monitor wallpaper manager | macOS app bundles built via shell script, Claude | 🚧 Testing |
 | 🗓️ **Crew Hub** | Scheduling & info app for a field data-collection team | Google Apps Script, Google Sheets, Slack | ✅ Built |
 | 📟 **Kai OS Telegram Bot** | Control and check my home server from my phone | Telegram Bot API, Claude Code | ✅ Running |
@@ -32,6 +35,11 @@ A collection of the AI-assisted tools and automations I've been building — som
 - **Remote-access details** — Tailscale device status (direct vs. relayed connection, data transferred, key expiry)
 - **Comings & goings** — arrive/leave notifications for our cars through a **read-only** bridge to a self-hosted vehicle logger, with Telegram alerts
 - **Hardening** — locked down the API endpoint that lets the dashboard change device labels, so it can't be called without authorization
+- **Cameras** — live UniFi Protect feeds inside the dashboard, relayed through **go2rtc** as low-latency **WebRTC** (Web Real-Time Communication) streams
+- **Updates tab** — one place to see pending updates for Docker containers, UniFi firmware, and Mac apps on the server and laptops; one-click *Update* / *Update all* with a progress bar, a warning before open apps are closed and reopened, version history, a **Telegram** alert when something new is available, and app installs pulled straight from each developer's own update feed with **code-signature checks** before anything is installed
+- **Health card** — a free iOS Shortcut posts daily activity totals from my phone to a private ingest endpoint, and the card updates live (long-polling) without a page refresh
+- **3D live-data globe** — swapped my original threat globe for *God's Eye View*, an open-source 3D globe, wired to live flight-route and traffic data APIs
+- **API cost guardrails** — paid data APIs are capped inside the app (monthly lookup and daily map-tile limits) so the free tiers can't turn into a surprise bill
 - **Multi-machine development** — the code lives in a private Git repo; a `launchd` job on the server auto-pulls, pushes, and restarts the container, so I can edit from any of my computers (Mac or Windows) and a `CLAUDE.md` handoff file gives AI coding agents full project context
 
 **Problems solved:**
@@ -40,6 +48,7 @@ A collection of the AI-assisted tools and automations I've been building — som
 |---|---|---|
 | Animations missing only on the Windows PC | Windows "reduced motion" accessibility setting | Added a dashboard setting that overrides it |
 | Info panels jumped to the top every refresh | Re-render reset scroll position | Preserved scroll position across data refreshes |
+| Car trip history stopped updating | The self-hosted vehicle logger's database got stuck in recovery mode | Restarted the database container; trips logged again |
 | Couldn't show which websites each device visits | Pi-hole running in Docker sees container-network addresses, not real client IPs | Deferred per-website tracking; used per-app (DPI) tracking instead |
 
 > 🔒 The dashboard repo is private — it contains real device names and addresses. This write-up describes the design only.
@@ -53,6 +62,50 @@ A companion view to the dashboard that presents real firewall and IPS (Intrusion
 - **Severity-coded ticker** of recent events
 
 **Why:** a SOC analyst's job is partly *translating* security data for non-technical people. This was practice in turning raw counts into something anyone in the house can understand at a glance.
+
+---
+
+## 🏝️ NotchIsland — Dynamic Island for the MacBook Notch
+**Problem:** The MacBook notch is dead screen space, and the paid apps that use it either wanted a subscription or more permissions than I was comfortable giving.
+
+**What I built:** a native macOS app (~2,600 lines of Swift across 14 files, **zero third-party dependencies**) that turns the notch into a live status area.
+- **Collapsed:** now-playing album art and equalizer, volume/brightness bars, charging status, message previews from chosen apps, upcoming calendar events, and timer countdowns
+- **Hover to expand:** a player with drag-to-seek, a notifications list, a drag-and-drop **file shelf**, and a quick timer
+- Uses Apple frameworks directly — **IOKit** (battery), **CoreAudio** (volume), **EventKit** (calendar), and the **Accessibility API** (read-only notification banners and Dock badges)
+
+**Security & privacy choices:**
+- Every permission is optional, and the app still runs without it
+- The only network request is fetching album art from the music service's own servers — nothing else leaves the Mac
+- Signed with a local certificate so macOS keeps the granted permissions across rebuilds; signing material is kept out of version control
+- Builds from the command line (`./build.sh`) with only Xcode Command Line Tools — no full Xcode needed
+
+**Skills:** `Swift` · `SwiftUI` · `AppKit` · `macOS permissions (TCC)` · `Code signing` · `Privacy-by-design`
+
+---
+
+## 📹 Camera Hub — Tablet Live View
+**Problem:** Checking the garage or front yard meant unlocking a phone and waiting for the camera app to load. I wanted a tablet that's always one tap away from live video — without drilling into walls.
+
+**What I built:**
+- **go2rtc** pulls the UniFi Protect camera streams and serves them to the browser as **WebRTC** for near-instant playback
+- An **Nginx** proxy in front exposes only the viewing endpoints, nothing else
+- A web dashboard installed to the tablet's Home Screen, plus a **Scriptable** widget that shows recent snapshots (iOS widgets can't play live video)
+- Signed in with UniFi Protect's **Live-Only** role — the tablet can watch, but can't delete footage or change settings (**least privilege**)
+
+**Status:** built and tested end to end with placeholder streams; testing against the real cameras is next.
+
+**Skills:** `go2rtc` · `WebRTC` · `Nginx` · `Docker` · `Least privilege`
+
+---
+
+## 💬 Kai HQ — Telegram ↔ Claude Code Agent
+**What it is:** I message a Telegram bot, and a Claude Code agent on the home server does the work and replies — from anywhere.
+- Files I send to the bot (for example, 3D-print project files) land in an **inbox the agent can't read**; the agent can only work inside one **work** folder
+- To hand a file over, it's moved into the work folder deliberately — so the agent never sees anything I didn't intend to give it
+
+**Why it matters:** the same **least-privilege** thinking I'd apply to any service account, applied to an AI agent.
+
+**Skills:** `Telegram Bot API` · `Claude Code` · `Sandboxing / file-access scoping`
 
 ---
 
